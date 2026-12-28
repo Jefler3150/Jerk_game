@@ -32,10 +32,13 @@ label{display:block;margin:10px 0}
 <li>Trump cannot be led until someone has trumped a trick, unless you hold nothing but trump.</li>
 <li>Whoever wins a trick containing a Jerk may keep it or give it away. It counts for the receiver, but the winner leads next.</li>
 <li>Take exactly your bid to score 10 plus 1 per trick. Over or under scores 0.</li>
+<li>With more than one human, pass the device when asked so nobody sees another hand.</li>
 <li>The highest score wins. A tie is settled by more hands, starting at 1 card, then 2, and so on up until one player has the highest score.</li>
 </ul></details>
 <div id="setup">
 <label>Players <select id="n"><option>3</option><option selected>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option><option>10</option></select></label>
+<label>Human players <select id="humans"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option><option>10</option></select></label>
+<div id="names"></div>
 <label><input type="checkbox" id="down" checked> Play back down after the largest hand</label>
 <label><input type="checkbox" id="one" checked> A Jerk flipped for trump leaves only the other Jerk as trump</label>
 <button id="go">Deal the first hand</button>
@@ -63,18 +66,21 @@ const cls=c=>isT(c)?'T':c.s;
 const legal=p=>{if(!trick.length){const o=broken?p.cards:p.cards.filter(c=>!isT(c));return o.length?o:p.cards}const f=p.cards.filter(c=>cls(c)===cls(trick[0].c));return f.length?f:p.cards};
 const power=c=>isT(c)?100+c.v:(trick.length&&c.s===trick[0].c.s?c.v:-1);
 const best=()=>trick.reduce((a,b)=>power(b.c)>power(a.c)?b:a);
-function draw(play){
+let me,multi;
+async function seat(i){if(!multi)return;me=-1;draw();say(`Pass the device to ${P[i].name}.`);await ask([[`I’m ${P[i].name}, show my cards`,0]]);me=i;draw()}
+const hide=()=>{if(multi){me=-1;draw()}};
+function draw(play){const mine=me<0?[]:P[me].cards;
 $('score').innerHTML='<tr><th>Player<th>Bid<th>Tricks<th>Score</tr>'+P.map((p,i)=>`<tr><td>${p.name}${i===dealer?' (dealer)':''}<td>${p.bid??''}<td>${p.got}<td>${p.score}`).join('');
 $('table').replaceChildren(...trick.map(t=>{const d=document.createElement('div'),c=card(t.c);d.className='play';c.disabled=true;c.classList.add('shown');d.append(c,document.createElement('br'),P[t.p].name);return d}));
-const ok=play?legal(P[0]):[];
-$('hand').replaceChildren(...P[0].cards.map(c=>{const b=card(c);if(play){b.disabled=!ok.includes(c);b.onclick=()=>play(c)}else{b.disabled=true;b.classList.add('shown')}return b}))}
+const ok=play?legal(P[me]):[];
+$('hand').replaceChildren(...mine.map(c=>{const b=card(c);if(play){b.disabled=!ok.includes(c);b.onclick=()=>play(c)}else{b.disabled=true;b.classList.add('shown')}return b}))}
 function botBid(p){let e=p.cards.filter(c=>c.s<0?c.v:c.s===trump?c.v>7:c.v>11).length;return Math.min(h,e)}
 function botCard(p){const l=[...legal(p)].sort((a,b)=>power(a)-power(b)||a.v-b.v),need=p.got<p.bid;
 if(!trick.length){l.sort((a,b)=>(isT(a)*20+a.v)-(isT(b)*20+b.v));return need?l.at(-1):l[0]}
 const top=power(best().c),win=l.filter(c=>power(c)>top),lose=l.filter(c=>power(c)<=top);
 return need?(win[0]||l[0]):(lose.at(-1)||l.at(-1))}
 async function hand(){
-h=seq[handNo];dealer=handNo%P.length;called=null;trick=[];broken=false;$('log').replaceChildren();
+h=seq[handNo];dealer=handNo%P.length;called=null;trick=[];broken=false;me=multi?-1:0;$('log').replaceChildren();
 const d=[{s:-1,v:14},{s:-1,v:0}];for(let s=0;s<4;s++)for(let v=1;v<=13;v++)d.push({s,v});
 for(let i=d.length-1;i;i--){const k=Math.random()*(i+1)|0;[d[i],d[k]]=[d[k],d[i]]}
 P.forEach(p=>{p.cards=d.splice(0,h).sort((a,b)=>a.s-b.s||a.v-b.v);p.bid=null;p.got=0});
@@ -84,22 +90,22 @@ if(up&&up.s>=0)trump=up.s;
 $('info').textContent=`Hand ${handNo+1} of ${seq.length}: ${h} card${h>1?'s':''} each. Trump: ${trump===null?(noTrump?'No trump hand, only the Jerks':'A Jerk was flipped, so only the other Jerk'):C[trump]}.`;
 for(let k=1;k<=P.length;k++){const i=(dealer+k)%P.length,p=P[i];draw();
 const sum=P.reduce((a,q)=>a+(q.bid||0),0),bad=i===dealer?h-sum:-1;
-if(i){await wait();let b=botBid(p);if(b===bad)b=b?b-1:1;p.bid=b;say(`${p.name} bids ${b}.`)}
-else{say('How many tricks will you take?'+(bad>=0&&bad<=h?` As dealer you can’t bid ${bad}.`:''));p.bid=await ask([...Array(h+1).keys()].filter(b=>b!==bad).map(b=>[b,b]))}}
+if(!p.human){await wait();let b=botBid(p);if(b===bad)b=b?b-1:1;p.bid=b;say(`${p.name} bids ${b}.`)}
+else{await seat(i);say((multi?p.name+', how':'How')+' many tricks will you take?'+(bad>=0&&bad<=h?` As dealer you can’t bid ${bad}.`:''));p.bid=await ask([...Array(h+1).keys()].filter(b=>b!==bad).map(b=>[b,b]));hide()}}
 leader=(dealer+1)%P.length;
 for(let k=2;k<=P.length;k++){const i=(dealer+k)%P.length;if(P[i].bid>P[leader].bid)leader=i}
-draw();say(`Dealer ${dealer?P[dealer].name+' bid':'(you) bid'} ${P[dealer].bid}. ${leader?P[leader].name+' has':'You have'} the highest bid and will lead.`);await ask([['Start play',0]]);
+draw();say(`${P[dealer].name} (dealer) bid ${P[dealer].bid}. ${P[leader].name==='You'?'You have':P[leader].name+' has'} the highest bid and will lead.`);await ask([['Start play',0]]);
 for(let t=0;t<h;t++){trick=[];called=null;
 for(let k=0;k<P.length;k++){const i=(leader+k)%P.length,p=P[i];let c;
-if(i){draw();await wait();c=botCard(p)}
-else{say(trick.length?'Your turn. Follow suit if you can.':broken?'Your lead.':'Your lead. No trump until someone has trumped a trick, unless trump is all you hold.');c=await new Promise(draw)}
-p.cards.splice(p.cards.indexOf(c),1);trick.push({p:i,c});
+if(!p.human){draw();await wait();c=botCard(p)}
+else{await seat(i);say((multi?p.name+': ':'')+(trick.length?'Your turn. Follow suit if you can.':broken?'Your lead.':'Your lead. No trump until someone has trumped a trick, unless trump is all you hold.'));c=await new Promise(draw)}
+p.cards.splice(p.cards.indexOf(c),1);trick.push({p:i,c});if(p.human)hide();
 if(isT(c)&&cls(trick[0].c)!=='T')broken=true;
 draw()}
 const w=best().p;let to=w;
 if(trick.some(x=>x.c.s<0)){
-if(w){const o=P.map((_,i)=>i).filter(i=>i!==w);if(P[w].got>=P[w].bid)to=o.sort((a,b)=>P[b].score-P[a].score||(P[b].got>=P[b].bid)-(P[a].got>=P[a].bid))[0]}
-else{say('You won a trick with a Jerk. Who gets it?');to=await ask(P.map((p,i)=>[i?'Give to '+p.name:'Keep it',i]))}}
+if(!P[w].human){const o=P.map((_,i)=>i).filter(i=>i!==w);if(P[w].got>=P[w].bid)to=o.sort((a,b)=>P[b].score-P[a].score||(P[b].got>=P[b].bid)-(P[a].got>=P[a].bid))[0]}
+else{say((multi?P[w].name+', you':'You')+' won a trick with a Jerk. Who gets it?');to=await ask(P.map((p,i)=>[i===w?'Keep it':'Give to '+p.name,i]))}}
 P[to].got++;leader=w;
 const li=document.createElement('li');li.textContent=trick.map(x=>`${P[x.p].name}: ${x.c.s<0?(x.c.v?'Big Jerk':'Little Jerk'):C[x.c.s]+' '+x.c.v}`).join(', ')+`. Won by ${P[w].name}, counted for ${P[to].name}.`+(called===null?'':` Called: ${C[called]}.`);$('log').append(li);
 say(`${P[w].name} won the trick${to===w?'.':` and gave it to ${P[to].name}.`}`);draw();await ask([['Next',0]])}
@@ -114,8 +120,14 @@ if(b.textContent==='End game'){b.textContent='Tap again to end';setTimeout(()=>b
 gid++;b.hidden=true;b.textContent='End game';$('table').replaceChildren();$('hand').replaceChildren();
 const m=Math.max(...P.map(p=>p.score));say(`Game ended early. Top score: ${m} (${P.filter(p=>p.score===m).map(p=>p.name).join(', ')}).`);
 await ask([['New game',0]]);$('game').hidden=true;$('setup').hidden=false};
+const fields=()=>{const hn=Math.min(+$('humans').value,+$('n').value);$('humans').value=hn;
+$('names').replaceChildren(...(hn>1?[...Array(hn).keys()]:[]).map(i=>{const l=document.createElement('label'),x=document.createElement('input');x.id='name'+i;x.maxLength=12;x.placeholder='Player '+(i+1);l.append(`Name ${i+1} `,x);return l}))};
+$('humans').onchange=$('n').onchange=fields;
 $('go').onclick=()=>{const n=+$('n').value,max=Math.min(12,54/n|0);one=$('one').checked;
 seq=[...Array(max).keys()].map(i=>i+1);if($('down').checked)seq.push(...[...seq].reverse());
-P=['You',...['Jeff','Hazel','Cliff','Joyce','George','Teresa','Skeeter','Jypsy','Pebbles','Jefler'].sort(()=>Math.random()-.5).slice(0,n-1)].map(name=>({name,score:0,got:0,cards:[]}));
+const hn=Math.min(+$('humans').value,n);multi=hn>1;me=0;
+const who=multi?[...Array(hn).keys()].map(i=>($('name'+i).value||'').replace(/[<>&]/g,'').trim()||'Player '+(i+1)):['You'];
+const bots=['Jeff','Hazel','Cliff','Joyce','George','Teresa','Skeeter','Jypsy','Pebbles','Jefler'].filter(x=>!who.includes(x)).sort(()=>Math.random()-.5).slice(0,n-hn);
+P=[...who,...bots].map((name,i)=>({name,human:i<hn,score:0,got:0,cards:[]}));
 $('end').hidden=false;handNo=0;seq.base=seq.length;seq.max=max;$('setup').hidden=true;$('game').hidden=false;hand()};
 </script></body></html>
